@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>ScappeDemonn</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: black; }
+    canvas { display: block; }
+    #startButton, #difficulty {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      z-index: 1;
+      background: rgba(0,0,0,0.7);
+      color: white;
+      padding: 10px;
+      font-family: sans-serif;
+      border: none;
+      cursor: pointer;
+    }
+    #difficulty {
+      top: 60px;
+    }
+  </style>
+</head>
+<body>
+  <button id="startButton">Clique para começar</button>
+  <select id="difficulty">
+    <option value="0.01">Fácil</option>
+    <option value="0.03">Médio</option>
+    <option value="0.06">Difícil</option>
+  </select>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.158.0/examples/js/controls/PointerLockControls.js"></script>
+  <script>
+    let scene, camera, renderer, controls;
+    let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false;
+    let velocity = new THREE.Vector3();
+    let speed = 400.0;
+    let monster, monsterSpeed = 0.01;
+    let walls = [];
+
+    // Altera a dificuldade
+    document.getElementById('difficulty').addEventListener('change', e => {
+      monsterSpeed = parseFloat(e.target.value);
+    });
+
+    // Inicia o controle com o mouse
+    document.getElementById('startButton').addEventListener('click', () => {
+      controls.lock();
+    });
+
+    // Cria uma parede no labirinto
+    function createWall(x, z) {
+      const wallGeo = new THREE.BoxGeometry(10, 20, 10);
+      const wallMat = new THREE.MeshBasicMaterial({ color: 0x4444ff });
+      const wall = new THREE.Mesh(wallGeo, wallMat);
+      wall.position.set(x, 5, z);
+      wall.userData.solid = true;
+      scene.add(wall);
+      walls.push(wall);
+    }
+
+    // Verifica se há colisão na nova posição
+    function checkCollision(position) {
+      for (let wall of walls) {
+        if (wall.position.distanceTo(position) < 10) return true;
+      }
+      return false;
+    }
+
+    function init() {
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 1, 1000);
+
+      renderer = new THREE.WebGLRenderer();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      document.body.appendChild(renderer.domElement);
+
+      controls = new THREE.PointerLockControls(camera, document.body);
+      scene.add(controls.getObject());
+
+      // Luz
+      const light = new THREE.HemisphereLight(0xffffff, 0x444444);
+      light.position.set(0, 200, 0);
+      scene.add(light);
+
+      // Piso
+      const floorGeo = new THREE.PlaneGeometry(1000, 1000);
+      const floorMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      scene.add(floor);
+
+      // Labirinto grande
+      for (let x = -200; x <= 200; x += 40) {
+        for (let z = -200; z <= 200; z += 40) {
+          if (Math.random() > 0.7 || x === -200 || x === 200 || z === -200 || z === 200) {
+            createWall(x, z);
+          }
+        }
+      }
+
+      // Monstro
+      const monsterGeo = new THREE.BoxGeometry(10, 10, 10);
+      const monsterMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+      monster = new THREE.Mesh(monsterGeo, monsterMat);
+      monster.position.set(100, 5, 100);
+      scene.add(monster);
+
+      // Controles de teclado
+      document.addEventListener('keydown', e => {
+        switch (e.code) {
+          case 'ArrowUp':
+          case 'KeyW': moveForward = true; break;
+          case 'ArrowLeft':
+          case 'KeyA': moveLeft = true; break;
+          case 'ArrowDown':
+          case 'KeyS': moveBackward = true; break;
+          case 'ArrowRight':
+          case 'KeyD': moveRight = true; break;
+        }
+      });
+      document.addEventListener('keyup', e => {
+        switch (e.code) {
+          case 'ArrowUp':
+          case 'KeyW': moveForward = false; break;
+          case 'ArrowLeft':
+          case 'KeyA': moveLeft = false; break;
+          case 'ArrowDown':
+          case 'KeyS': moveBackward = false; break;
+          case 'ArrowRight':
+          case 'KeyD': moveRight = false; break;
+        }
+      });
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const delta = 0.1;
+      velocity.set(0, 0, 0);
+
+      if (moveForward) velocity.z -= speed * delta;
+      if (moveBackward) velocity.z += speed * delta;
+      if (moveLeft) velocity.x -= speed * delta;
+      if (moveRight) velocity.x += speed * delta;
+
+      const direction = velocity.clone().normalize();
+      const newPos = controls.getObject().position.clone().add(direction.multiplyScalar(delta * 10));
+      if (!checkCollision(newPos)) {
+        controls.moveRight(velocity.x * delta);
+        controls.moveForward(velocity.z * delta);
+      }
+
+      // IA do monstro
+      const playerPos = controls.getObject().position;
+      const dist = monster.position.distanceTo(playerPos);
+      if (dist < 100) {
+        const dir = playerPos.clone().sub(monster.position).normalize().multiplyScalar(monsterSpeed * 100);
+        const future = monster.position.clone().add(dir);
+        if (!checkCollision(future)) {
+          monster.position.add(dir);
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    init();
+    animate();
+  </script>
+</body>
+</html>
